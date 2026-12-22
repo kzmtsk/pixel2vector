@@ -37,11 +37,9 @@ output target → run → verify → deliver).
 - **claude.ai / Claude desktop**: the user installs the skill themselves (you cannot do it for them).
   Tell them:
   1. On GitHub, open this repo → green **Code** button → **Download ZIP**.
-  2. Recommended: remove the `scripts/` folder from the ZIP's contents and re-zip, so only `SKILL.md`
-     remains. The skill then fetches the latest engine from this repo every session (always up to
-     date). Keeping `scripts/` freezes the engine at the downloaded version.
-  3. Upload the ZIP in Claude's skills settings (custom skills) and enable it.
-  4. Code execution must be enabled, and the session must reach `github.com` and PyPI.
+  2. Upload the ZIP as it is in Claude's skills settings (custom skills) and enable it. The engine is
+     inside; the skill downloads nothing from GitHub. To update, repeat with a newer ZIP.
+  3. Code execution must be enabled, and the session must reach PyPI for the Python packages.
 - If you cannot install skills but can run code, follow path B and use `SKILL.md` as your instructions.
 
 #### B. Any assistant (or person) that can run Python
@@ -49,8 +47,8 @@ output target → run → verify → deliver).
 ```bash
 git clone --depth 1 https://github.com/kzmtsk/pixel2vector
 cd pixel2vector
-pip install -r requirements.txt            # numpy, opencv-python-headless, pillow, ezdxf
-# verification also needs rsvg-convert (Debian/Ubuntu: apt install librsvg2-bin; macOS: brew install librsvg)
+pip install -r requirements.txt            # numpy, opencv-python-headless, pillow, ezdxf, resvg-py
+# verification uses rsvg-convert if present (apt install librsvg2-bin / brew install librsvg), else resvg-py
 
 python3 scripts/analyze.py input.png       # category, suggested colours
 python3 scripts/vectorize.py input.png --out out --formats svg,pdf,eps,dxf
@@ -131,11 +129,9 @@ Skill, deponun kökündeki `SKILL.md` dosyasıdır. Tüm akış orada yazar (ana
 - **claude.ai / Claude masaüstü**: skill'i kullanıcı kendisi kurar (sen onun yerine kuramazsın).
   Ona şunu söyle:
   1. GitHub'da bu depoyu aç → yeşil **Code** düğmesi → **Download ZIP**.
-  2. Önerilen: ZIP'in içinden `scripts/` klasörünü çıkarıp yeniden sıkıştır, sadece `SKILL.md`
-     kalsın. Böylece skill motorun en güncel halini her oturumda bu depodan çeker. `scripts/`
-     klasörü kalırsa motor indirildiği günkü sürümde donar.
-  3. ZIP'i Claude'un skill ayarlarından (özel skill'ler) yükle ve etkinleştir.
-  4. Kod çalıştırma açık olmalı; oturum `github.com` ve PyPI'ye erişebilmeli.
+  2. ZIP'i olduğu gibi Claude'un skill ayarlarından (özel skill'ler) yükle ve etkinleştir. Motor
+     paketin içindedir, skill GitHub'dan hiçbir şey indirmez. Güncellemek için yeni ZIP'i yükle.
+  3. Kod çalıştırma açık olmalı; oturum Python paketleri için PyPI'ye erişebilmeli.
 - Skill kuramıyor ama kod çalıştırabiliyorsan B yolunu izle, `SKILL.md`'yi talimatın olarak kullan.
 
 #### B. Python çalıştırabilen her asistan (ya da kişi)
@@ -143,8 +139,8 @@ Skill, deponun kökündeki `SKILL.md` dosyasıdır. Tüm akış orada yazar (ana
 ```bash
 git clone --depth 1 https://github.com/kzmtsk/pixel2vector
 cd pixel2vector
-pip install -r requirements.txt            # numpy, opencv-python-headless, pillow, ezdxf
-# doğrulama için rsvg-convert de gerekir (Debian/Ubuntu: apt install librsvg2-bin; macOS: brew install librsvg)
+pip install -r requirements.txt            # numpy, opencv-python-headless, pillow, ezdxf, resvg-py
+# doğrulama varsa rsvg-convert'i (apt install librsvg2-bin / brew install librsvg), yoksa resvg-py'yi kullanır
 
 python3 scripts/analyze.py girdi.png       # kategori, önerilen renk sayısı
 python3 scripts/vectorize.py girdi.png --out cikti --formats svg,pdf,eps,dxf

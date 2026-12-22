@@ -40,10 +40,22 @@ def main():
     bad = set(fmts) - {"svg", "pdf", "eps", "dxf"}
     if bad:
         ap.error("unknown format(s): %s" % ", ".join(sorted(bad)))
+    if a.colors is not None and not 2 <= a.colors <= 256:
+        ap.error("--colors needs 2 to 256")
+    if a.width_mm is not None and not 0 < a.width_mm < 100000:
+        ap.error("--width-mm must be positive")
+    if a.name and (os.path.basename(a.name) != a.name or a.name in (".", "..")):
+        ap.error("--name is a plain file name without a folder")
     cmyk = None
     if a.cmyk_map:
-        with open(a.cmyk_map) as f:
-            cmyk = json.load(f)
+        try:
+            with open(a.cmyk_map, encoding="utf-8") as f:
+                cmyk = json.load(f)
+            bad = [k for k, v in cmyk.items() if len(v) != 4 or not all(0 <= float(x) <= 100 for x in v)]
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            ap.error("--cmyk-map: not a readable {hex: [C, M, Y, K]} file (%s)" % e)
+        if bad:
+            ap.error("--cmyk-map: four values from 0 to 100 needed for %s" % bad[0])
     rep = run(a.image, a.out, formats=fmts, mode=a.mode, category=a.category, colors=a.colors,
               background=a.background, precision=a.precision, cmyk=cmyk, width_mm=a.width_mm,
               basename=a.name, gradients=a.gradients, anchors=a.anchors, do_verify=not a.no_verify, log=lambda m: print(m, file=sys.stderr))

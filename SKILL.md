@@ -1,6 +1,6 @@
 ---
-name: pixel2vector
-description: Converts raster images (PNG/JPG/WebP) to vectors (SVG/PDF/EPS/DXF) — logos, illustrations, line art, photos; classifies, asks the output target, verifies. Raster görseli vektöre çevirir.
+name: "pixel2vector"
+description: "Converts raster images (PNG/JPG/WebP) to vectors (SVG/PDF/EPS/DXF) — logos, illustrations, line art, photos; classifies, asks the output target, verifies. Raster görseli vektöre çevirir: vektörleştir, SVG'ye çevir, logoyu temizle. Not for animating an image (image2motionvideo)."
 ---
 
 # pixel2vector
@@ -13,24 +13,26 @@ detection, corner detection with least-squares corner placement, minimum anchor 
 extended as far as one Bézier stays within tolerance, every smooth stretch between corners is refitted
 as a whole, smooth joints are merged, insignificant corners, near-duplicate anchors, low-contrast
 fragments and blend-coloured hair-thin slivers are dropped — hairlines of their own colour are kept),
-and sub-pixel boundaries recovered
-from anti-aliasing (the source is upscaled before quantisation). Smooth colour transitions are
-rebuilt as real gradients — linear at any angle or radial at any centre, any number of stops, one
-gradient per shape or one shared across several shapes — instead of being posterised into bands.
+and sub-pixel boundaries recovered from anti-aliasing (the source is upscaled before quantisation).
+Smooth colour transitions are rebuilt as real gradients — linear at any angle or radial at any
+centre, any number of stops, one gradient per shape or one shared across several shapes — instead of
+being posterised into bands.
 
 Talk to the user in their own language. Keep narration minimal.
 
 ## 0. Engine setup (once per session)
 
-The engine is the `scripts/` folder of the repo `github.com/kzmtsk/pixel2vector` (if this skill's own
-directory already contains `scripts/vectorize.py`, use that instead and skip the clone):
+The engine ships in this skill's own `scripts/` folder; nothing is downloaded.
 
 ```bash
-[ -f /tmp/pixel2vector/scripts/vectorize.py ] || git clone --depth 1 https://github.com/kzmtsk/pixel2vector /tmp/pixel2vector
-ENGINE=/tmp/pixel2vector/scripts
+ENGINE=$(dirname "$(find / -path '*/pixel2vector/scripts/vectorize.py' -not -path '/proc/*' 2>/dev/null | head -1)")
 pip install --break-system-packages -q numpy opencv-python-headless pillow ezdxf
-which rsvg-convert || echo "rsvg-convert missing: verification needs it (apt package librsvg2-bin)"
+which rsvg-convert || pip install --break-system-packages -q resvg-py   # either one renders the check image
 ```
+
+With neither renderer the files are still written, but the report says `"verify": null` with a `verify_skipped` reason. Then look at the exported SVG another way (e.g. a Chromium screenshot) and say in the delivery note that the ΔE check did not run.
+
+After a change to the engine run `python3 $ENGINE/../tests/run_truth.py OUTDIR` (needs `rsvg-convert`): it vectorises drawings whose geometry is known; the expected values are in its header.
 
 Work on a copy of the user's upload, never the original. Each run writes into its own output folder.
 
@@ -56,7 +58,8 @@ with `--gradients off` when the user wants flat colours only.
 
 ## 2. Ask the output target — always, before processing
 
-Use AskUserQuestion (multiSelect). Never skip this, even if the target seems obvious.
+Use AskUserQuestion (multiSelect). Never skip this, even if the target seems obvious. If AskUserQuestion is
+not available, ask in plain text; if nobody can answer (a scheduled run), use Web + Editing and say so.
 
 Ask, in the user's language, where the vector is going (e.g. EN "Where will the vector be used?",
 TR "Vektör çıktısı nereye gidecek?"). Options:
@@ -74,7 +77,7 @@ In the same AskUserQuestion call, add only the questions that are genuinely open
 If print is chosen, also ask (plain text is fine) for the final physical width in mm, if known
 (`--width-mm`), and whether they want CMYK values assigned to the palette colours. CMYK is never
 auto-converted (a naive RGB→CMYK is wrong for print); the user supplies values per palette colour
-after seeing the palette from the first run, via `--cmyk-map`.
+after seeing the palette from the first run, via `--cmyk-map` (JSON: {"#HEX": [C, M, Y, K]} in percent).
 
 ## 3. Map targets to runs
 
@@ -136,9 +139,9 @@ what you changed. Edge errors in the heatmap are normal (anti-aliasing is resamp
 
 Send the output files with SendUserFile (display: attach) plus the preview PNG (render). Then a short
 summary in the user's language: category, palette (hex list), segment mix from `segments`
-(L lines, A arcs, C curves, CIRCLE, ELLIPSE), the anchor-point count (`anchors`), gradients from `gradients` (type, angle or centre,
-stop count, how many shapes share it), the two verify numbers, and anything that fell short.
-No step-by-step recap.
+(L lines, A arcs, C curves, CIRCLE, ELLIPSE), the anchor-point count (`anchors`), gradients from
+`gradients` (type, angle or centre, stop count, how many shapes share it), the two verify numbers,
+and anything that fell short. No step-by-step recap.
 
 ## Known limits (state them only when relevant)
 
@@ -148,6 +151,11 @@ No step-by-step recap.
   measured edge blur, so geometry stays clean but tight corners may soften.
 - No symmetry enforcement yet; no gradient meshes (free-form metal reflections are approximated by
   the best linear/radial fit, possibly split across a few shapes).
+- Colour profiles in the source (Display P3, Adobe RGB, CMYK) are converted to sRGB on loading, so palette hex values are sRGB.
+- Print output is RGB: gradients are DeviceRGB, there is no ICC profile, output intent or spot colour;
+  CMYK exists only through `--cmyk-map` on flat colours. Say so when the target is print.
+- Verification measures the SVG only; the PDF, EPS and DXF are exported from the same geometry but
+  are not rasterised and compared.
 - EPS gradients (`shfill`) have not been render-checked in a PostScript interpreter yet.
 - Working resolution is capped (logo/lineart ≈ 8 MP, illustration ≈ 6 MP, photo ≈ 2 MP after the
   internal upscale); very large inputs are processed at 1×.

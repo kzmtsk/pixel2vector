@@ -1,17 +1,38 @@
 """Image loading and colour helpers."""
 import numpy as np
 import cv2
-from PIL import Image
+import io
+import sys
+from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 
 def load_rgba(path):
     """Return float32 RGBA array in [0,1], shape (H,W,4), and a flag for real transparency."""
-    im = Image.open(path)
-    im.load()
-    if im.mode in ("P", "LA", "L", "1", "I;16", "I", "F", "CMYK", "RGB", "YCbCr"):
-        im = im.convert("RGBA")
-    elif im.mode != "RGBA":
-        im = im.convert("RGBA")
+    try:
+        im = Image.open(path)
+        im.load()
+    except FileNotFoundError:
+        sys.exit("%s: no such file" % path)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as e:
+        sys.exit("%s: not a readable image (%s)" % (path, type(e).__name__))
+    icc = im.info.get("icc_profile")
+    im = ImageOps.exif_transpose(im)                      # phone photos are stored turned
+    if im.mode.startswith("I") or im.mode == "F":         # 16-bit grey: convert() clips it to white
+        v = np.asarray(im).astype(np.float64)
+        top = 65535.0 if v.max() > 255 else 255.0 if v.max() > 1 or im.mode != "F" else 1.0
+        im = Image.fromarray(np.clip(v / top * 255.0 + 0.5, 0, 255).astype(np.uint8))
+        icc = None
+    if icc and im.mode in ("RGB", "RGBA", "CMYK"):        # Display P3, Adobe RGB, press profiles -> sRGB
+        try:
+            al = im.getchannel("A") if im.mode == "RGBA" else None
+            src = im.convert("RGB") if al else im
+            im = ImageCms.profileToProfile(src, ImageCms.ImageCmsProfile(io.BytesIO(icc)),
+                                           ImageCms.createProfile("sRGB"), renderingIntent=1, outputMode="RGB")
+            if al:
+                im.putalpha(al)
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass                                          # broken profile: use the values as they are
+    im = im.convert("RGBA")
     a = np.asarray(im).astype(np.float32) / 255.0
     has_alpha = bool((a[..., 3] < 0.99).any())
     return a, has_alpha

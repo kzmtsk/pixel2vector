@@ -61,6 +61,11 @@ def run(path, out_dir, formats=("svg",), mode="stacked", category=None, colors=N
         background="auto", precision="normal", cmyk=None, width_mm=None, basename=None, gradients="auto", anchors="minimal",
         do_verify=True, log=print):
     t0 = time.time()
+    if "dxf" in formats:                                  # known before the work starts, not after it
+        try:
+            import ezdxf  # noqa: F401
+        except ImportError:
+            raise SystemExit("DXF needs ezdxf: pip install ezdxf")
     rgba, has_alpha = load_rgba(path)
     H0, W0 = rgba.shape[:2]
     info = analyze(rgba, has_alpha)
@@ -169,6 +174,11 @@ def run(path, out_dir, formats=("svg",), mode="stacked", category=None, colors=N
         "timing_s": {"quantize": round(t1 - t0, 2), "graph": round(t2 - t1, 2),
                      "fit": round(t3 - t2, 2), "export": round(t4 - t3, 2)},
     }
+    if do_verify and not verify.renderer():
+        do_verify = False
+        report["verify"] = None
+        report["verify_skipped"] = "no SVG renderer (rsvg-convert, or pip install resvg-py)"
+        log("[p2v] WARNING: files written but NOT verified: " + report["verify_skipped"])
     if do_verify:
         bg_rgb = tuple(palette[bg_label]) if (bg_label is not None and bg_label in dropped) else (1, 1, 1)
         # verification compares the filled rendition, even when the delivered mode is outline
@@ -187,6 +197,6 @@ def run(path, out_dir, formats=("svg",), mode="stacked", category=None, colors=N
         report["preview"] = prev
     if "svg" not in formats and os.path.exists(svg_path):
         os.remove(svg_path)
-    with open(os.path.join(out_dir, base + "_report.json"), "w") as f:
+    with open(os.path.join(out_dir, base + "_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
     return report

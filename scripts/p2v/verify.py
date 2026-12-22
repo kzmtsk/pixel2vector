@@ -1,4 +1,6 @@
 """Stage 6: verification — rasterise the SVG and measure it against the source."""
+import io
+import shutil
 import subprocess
 import tempfile
 import os
@@ -8,7 +10,25 @@ from PIL import Image
 from .imgio import composite, rgb_to_lab
 
 
+def renderer():
+    """name of the SVG renderer at hand, or None"""
+    if shutil.which("rsvg-convert"):
+        return "rsvg-convert"
+    try:
+        import resvg_py  # noqa: F401
+        return "resvg"
+    except ImportError:
+        return None
+
+
 def render_svg(svg_path, w, h, bg="white"):
+    if renderer() == "resvg":
+        import resvg_py
+        data = resvg_py.svg_to_bytes(svg_path=str(svg_path), width=int(w), height=int(h), background=bg)
+        im = Image.open(io.BytesIO(bytes(data))).convert("RGB")
+        if im.size != (w, h):                             # it keeps the aspect ratio: off by a pixel at most
+            im = im.resize((w, h), Image.BILINEAR)
+        return np.asarray(im).astype(np.float32) / 255.0
     with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, "r.png")
         cmd = ["rsvg-convert", "-w", str(w), "-h", str(h), "-b", bg, "-o", out, svg_path]

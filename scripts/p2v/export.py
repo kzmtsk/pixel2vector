@@ -9,10 +9,19 @@ Paint modes
   outline    each shared boundary chain once, as a hairline stroke (cutting / engraving / plotting).
 """
 import math
+import unicodedata
+from xml.sax.saxutils import escape as xml_escape
 import numpy as np
 from .fit import arc_to_beziers, seg_start
 from .graph import OUTSIDE
 from .imgio import to_hex
+
+
+def ascii_title(t):
+    """DSC comments are ASCII: s-cedilla -> s, dotless i -> i; brackets would need escaping"""
+    t = t.replace("\u0131", "i").replace("\u0130", "I")
+    t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
+    return "".join(c if c.isalnum() or c in " ._-" else "_" for c in t) or "pixel2vector"
 
 
 class Scene:
@@ -171,7 +180,7 @@ def write_svg(scene, path):
     W, H = scene.W, scene.H
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="%d" height="%d" viewBox="0 0 %d %d">' % (W, H, W, H),
-             '<title>%s</title>' % scene.title]
+             '<title>%s</title>' % xml_escape(scene.title)]
     lines += _svg_defs(scene)
     if scene.mode == "outline":
         groups = {}
@@ -348,7 +357,7 @@ def write_pdf(scene, path):
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s %s] /Contents 4 0 R /Resources %s >>" % (_f(W * sc), _f(H * sc), res)).encode(),
         b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
-        ("<< /Title (%s) /Producer (pixel2vector) /Creator (pixel2vector) >>" % scene.title).encode("latin-1", "replace"),
+        ("<< /Title <%s> /Producer (pixel2vector) /Creator (pixel2vector) >>" % ("\ufeff" + scene.title).encode("utf-16-be").hex()).encode("ascii"),
     ] + [d.encode() for _, d in shades]
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offs = []
@@ -410,7 +419,7 @@ def write_eps(scene, path):
          "%%LanguageLevel: 3",
          "%%%%BoundingBox: 0 0 %d %d" % (bw, bh),
          "%%%%HiResBoundingBox: 0 0 %s %s" % (_f(W * sc), _f(H * sc)),
-         "%%%%Title: %s" % scene.title,
+         "%%%%Title: %s" % ascii_title(scene.title),
          "%%Creator: pixel2vector",
          "%%EndComments",
          "gsave",
